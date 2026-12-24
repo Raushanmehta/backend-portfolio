@@ -55,15 +55,21 @@ const userSchema = new mongoose.Schema({
   linkedInURL: String,
   facebookURL: String,
   instagramURL: String,
+  role: {
+    type: String,
+    enum: ["admin"],
+    default: "admin",
+  },
   resetPasswordToken: String,
   resetPasswordExpire: Date,
 });
 // FOR HASHING PASSWORD
 userSchema.pre("save", async function (next) {
   if (!this.isModified("password")) {
-    next();
+    return next();
   }
   this.password = await bcrypt.hash(this.password, 10);
+  next();
 });
 
 //FOR COMPARING PASSWORD WITH HASHED PASSWORD

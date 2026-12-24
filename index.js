@@ -32,36 +32,63 @@ cloudinary.config({
   api_secret: process.env.CLOUDINARY_API_SECRET,
 });
 
+// Trust reverse proxy (Render/Vercel) so rate limiting uses real client IPs
+app.set("trust proxy", 1);
+
 // Security & Optimization Middlewares
 app.use(helmet()); // Sets various HTTP headers for security
 app.use(mongoSanitize()); // Prevent NoSQL injection
 app.use(compression()); // Compress responses
-app.use(morgan("dev")); // Log requests
+app.use(morgan(process.env.NODE_ENV === "production" ? "combined" : "dev")); // Log requests
 
 // Rate Limiting
-const limiter = rateLimit({
+const authLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  max: 100, // Limit each IP to 100 requests per window
-  message: "Too many requests from this IP, please try again after 15 minutes",
+  max: 20, // Strict limit for auth & password endpoints
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    success: false,
+    message: "Too many auth requests from this IP, please try again after 15 minutes",
+  },
 });
-app.use("/api/v1/user/login", limiter); // Only rate limit login for now
-app.use("/api/v1/message", limiter); // Rate limit contact messages
 
+const messageLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 30,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    success: false,
+    message: "Too many messages from this IP, please try again after 15 minutes",
+  },
+});
+
+app.use("/api/v1/user/login", authLimiter);
+app.use("/api/v1/user/register", authLimiter);
+app.use("/api/v1/user/password/forgot", authLimiter);
+app.use("/api/v1/user/password/reset", authLimiter);
+app.use("/api/v1/user/update/password", authLimiter);
+app.use("/api/v1/message", messageLimiter);
+
+const allowedOrigins = [process.env.PORTFOLIO_URL, process.env.DASHBOARD_URL].filter(Boolean);
 app.use(
   cors({
-    origin: [process.env.PORTFOLIO_URL, process.env.DASHBOARD_URL],
-    methods: ["GET", "POST", "DELETE", "PUT"],
+    origin: allowedOrigins,
+    methods: ["GET", "POST", "DELETE", "PUT", "PATCH"],
     credentials: true,
   })
 );
 
 app.use(cookieParser());
-app.use(express.json());
-app.use(express.urlencoded({ extended: true }));
+app.use(express.json({ limit: "100kb" }));
+app.use(express.urlencoded({ extended: true, limit: "100kb" }));
 app.use(
   fileUpload({
     useTempFiles: true,
     tempFileDir: "/tmp/",
+    limits: { fileSize: 5 * 1024 * 1024 }, // 5 MB max per file
+    abortOnLimit: true,
   })
 );
 

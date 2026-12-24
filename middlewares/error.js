@@ -5,7 +5,11 @@ class ErrorHandler extends Error {
   }
 }
 export const errorMiddleware = (err, req, res, next) => {
-  console.log("Error Source Hub Trace:", err); // Added for tactical fault analysis
+  if (process.env.NODE_ENV !== "production") {
+    console.error("Error trace:", err);
+  } else {
+    console.error("Error:", err.name, err.message);
+  }
 
   err.message = err.message || "Internal server Error";
   err.statusCode = err.statusCode || 500;

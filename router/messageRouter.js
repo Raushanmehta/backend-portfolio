@@ -6,7 +6,7 @@ const router = express.Router();
 
 router.post("/send", sendMessage);
 router.delete("/delete/:id", isAuthenticated, deleteMessage);
-router.get("/getall", getAllMessages);
+router.get("/getall", isAuthenticated, getAllMessages);
 router.patch("/read/:id", isAuthenticated, markAsRead);
 
 export default router;

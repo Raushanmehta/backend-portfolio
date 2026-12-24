@@ -2,6 +2,7 @@ import slugify from "slugify";
 import { v2 as cloudinary } from "cloudinary";
 import { catchAsyncError } from "../middlewares/catchAsyncError.js";
 import { Article } from "../models/articleSchema.js";
+import { assertValidUpload, UPLOAD_TYPES } from "../utils/validateUpload.js";
  
 
 
@@ -37,6 +38,7 @@ export const createArticle = catchAsyncError(async (req, res) => {
       : [req.files.featuredImages];
 
     for (const file of files) {
+      assertValidUpload(file, UPLOAD_TYPES.IMAGE, "article image");
       const result = await cloudinary.uploader.upload(file.tempFilePath, {
         folder: "ARTICLES",
       });
@@ -136,6 +138,7 @@ export const updateArticle = catchAsyncError(async (req, res) => {
     images = [];
 
     for (const file of files) {
+      assertValidUpload(file, UPLOAD_TYPES.IMAGE, "article image");
       const result = await cloudinary.uploader.upload(file.tempFilePath, {
         folder: "ARTICLES",
       });

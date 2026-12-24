@@ -4,36 +4,34 @@ import { User } from "../models/userSchema.js";
 import { v2 as cloudinary } from "cloudinary";
 import { generateToken } from "../utils/jwtToken.js";
 import { sendEmail } from "../utils/sendEmail.js";
+import { assertValidUpload, UPLOAD_TYPES } from "../utils/validateUpload.js";
 import crypto from "crypto";
 
 export const register = catchAsyncError(async (req, res, next) => {
-  if (!req.files || Object.keys(req.files).length === 0) {
+  if (process.env.ALLOW_REGISTRATION !== "true") {
+    return next(new ErrorHandler("Registration is disabled.", 403));
+  }
+  if (!req.files || !req.files.avatar || !req.files.resume) {
     return next(new ErrorHandler("Avatar And Resume Are Required!", 400));
   }
-  const { avatar } = req.files;
+  const { avatar, resume } = req.files;
+  assertValidUpload(avatar, UPLOAD_TYPES.IMAGE, "avatar image");
+  assertValidUpload(resume, UPLOAD_TYPES.RESUME, "resume file");
 
   const cloudinaryResponseForAvatar = await cloudinary.uploader.upload(
     avatar.tempFilePath,
     { folder: "AVATARS" }
   );
   if (!cloudinaryResponseForAvatar || cloudinaryResponseForAvatar.error) {
-    console.error(
-      "Cloudinary Error:",
-      cloudinaryResponseForAvatar.error || "Unknown Cloudinary Error"
-    );
+    return next(new ErrorHandler("Failed to upload avatar to Cloudinary", 500));
   }
-
-  const { resume } = req.files;
 
   const cloudinaryResponseForResume = await cloudinary.uploader.upload(
     resume.tempFilePath,
     { folder: "MY_RESUME" }
   );
   if (!cloudinaryResponseForResume || cloudinaryResponseForResume.error) {
-    console.error(
-      "Cloudinary Error:",
-      cloudinaryResponseForResume.error || "Unknown Cloudinary Error"
-    );
+    return next(new ErrorHandler("Failed to upload resume to Cloudinary", 500));
   }
 
   const {
@@ -100,10 +98,12 @@ export const logout = catchAsyncError(async (req, res, next) => {
     .cookie("token", "", {
       expires: new Date(Date.now()),
       httpOnly: true,
+      secure: process.env.NODE_ENV === "production",
+      sameSite: process.env.NODE_ENV === "production" ? "None" : "Lax",
     })
     .json({
       success: true,
-      Message: "Logged Out",
+      message: "Logged Out",
     });
 });
 
@@ -119,23 +119,32 @@ export const getUser = catchAsyncError(async (req, res, next) => {
 //UPDATE PROFILE
 
 export const updateProfile = catchAsyncError(async (req, res, next) => {
-  const newUserdata = {
-    fullName: req.body.fullName,
-    email: req.body.email,
-    phone: req.body.phone,
-    aboutMe: req.body.aboutMe,
-    portfolioURL: req.body.portfolioURL,
-    githubURL: req.body.githubURL,
-    leetcodeURL: req.body.leetcodeURL,
-    linkedInURL: req.body.linkedInURL,
-    facebookURL: req.body.facebookURL,
-    instagramURL: req.body.instagramURL,
-  };
+  const allowedFields = [
+    "fullName",
+    "email",
+    "phone",
+    "aboutMe",
+    "portfolioURL",
+    "githubURL",
+    "leetcodeURL",
+    "linkedInURL",
+    "facebookURL",
+    "instagramURL",
+  ];
+  const newUserdata = {};
+  for (const field of allowedFields) {
+    if (req.body[field] !== undefined) {
+      newUserdata[field] = req.body[field];
+    }
+  }
+
   if (req.files && req.files.avatar) {
     const avatar = req.files.avatar;
+    assertValidUpload(avatar, UPLOAD_TYPES.IMAGE, "avatar image");
     const user = await User.findById(req.user.id);
-    const profileImageId = user.avatar.public_id;
-    await cloudinary.uploader.destroy(profileImageId);
+    if (user?.avatar?.public_id) {
+      await cloudinary.uploader.destroy(user.avatar.public_id);
+    }
     const cloudinaryResponse = await cloudinary.uploader.upload(
       avatar.tempFilePath,
       { folder: "AVATARS" }
@@ -148,9 +157,11 @@ export const updateProfile = catchAsyncError(async (req, res, next) => {
 
   if (req.files && req.files.resume) {
     const resume = req.files.resume;
+    assertValidUpload(resume, UPLOAD_TYPES.RESUME, "resume file");
     const user = await User.findById(req.user.id);
-    const resumeId = user.resume.public_id;
-    await cloudinary.uploader.destroy(resumeId);
+    if (user?.resume?.public_id) {
+      await cloudinary.uploader.destroy(user.resume.public_id);
+    }
     const cloudinaryResponse = await cloudinary.uploader.upload(
       resume.tempFilePath,
       { folder: "MY_RESUME" }
@@ -199,10 +210,12 @@ export const updatePassword = catchAsyncError(async (req, res, next) => {
   });
 });
 
-//GET  USER PORTFOLIO
+//GET  USER PORTFOLIO (only safe public fields — never leak reset tokens or private fields)
 export const getUserForPortfolio = catchAsyncError(async (req, res, next) => {
-  const id = "68c0972d6d46cfa8b3d8ee34";
-  const user = await User.findById(id);
+  const id = process.env.PORTFOLIO_USER_ID || "68c0972d6d46cfa8b3d8ee34";
+  const user = await User.findById(id).select(
+    "fullName aboutMe avatar resume portfolioURL githubURL leetcodeURL linkedInURL facebookURL instagramURL"
+  );
   res.status(200).json({
     success: true,
     user,
@@ -218,7 +231,8 @@ export const forgetPassword = catchAsyncError(async (req, res, next) => {
   }
   const resetToken = user.getResetPasswordToken();
   await user.save({ validateBeforeSave: false });
-  const resetPasswordUrl = `${process.env.DASHBOARD_UR}/password/reset/${resetToken}`;
+  const resetBaseUrl = process.env.DASHBOARD_URL || process.env.PORTFOLIO_URL;
+  const resetPasswordUrl = `${resetBaseUrl}/password/reset/${resetToken}`;
   const message = `Your Reset Password Token is:-\n\n ${resetPasswordUrl}\n\n If you've not request for this please ignore it.`;
 
   try {

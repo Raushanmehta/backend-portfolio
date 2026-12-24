@@ -2,14 +2,16 @@ import { catchAsyncError } from "../middlewares/catchAsyncError.js";
 import ErrorHandler from "../middlewares/error.js";
 import { SoftwareApplication } from "../models/softwareApplicationSchema.js";
 import { v2 as cloudinary } from "cloudinary";
+import { assertValidUpload, UPLOAD_TYPES } from "../utils/validateUpload.js";
 
 export const addNewApplication = catchAsyncError(async (req, res, next) => {
-  if (!req.files || Object.keys(req.files).length === 0) {
+  if (!req.files || !req.files.svg) {
     return next(
       new ErrorHandler("Software Application Icons/Svg Required!", 400)
     );
   }
   const { svg } = req.files;
+  assertValidUpload(svg, UPLOAD_TYPES.ICON, "application icon");
   const { name } = req.body;
 
   if (!name) {

@@ -2,12 +2,14 @@ import { catchAsyncError } from "../middlewares/catchAsyncError.js";
 import ErrorHandler from "../middlewares/error.js";
 import { v2 as cloudinary } from "cloudinary";
 import { Project } from "../models/projectSchema.js";
+import { assertValidUpload, UPLOAD_TYPES } from "../utils/validateUpload.js";
 
 export const addNewProject = catchAsyncError(async (req, res, next) => {
-  if (!req.files || Object.keys(req.files).length === 0) {
+  if (!req.files || !req.files.projectBanner) {
     return next(new ErrorHandler("Project Banner Image Required!", 400));
   }
   const { projectBanner } = req.files;
+  assertValidUpload(projectBanner, UPLOAD_TYPES.IMAGE, "project banner");
   const {
     title,
     date,
@@ -89,11 +91,12 @@ export const updateProject = catchAsyncError(async (req, res, next) => {
   }
   if (req.files && req.files.projectBanner) {
     const projectBanner = req.files.projectBanner;
+    assertValidUpload(projectBanner, UPLOAD_TYPES.IMAGE, "project banner");
     const projectBannerId = project.projectBanner.public_id;
     await cloudinary.uploader.destroy(projectBannerId);
     const cloudinaryResponse = await cloudinary.uploader.upload(
       projectBanner.tempFilePath,
-      { folder: " PROJECT IMAGES" }
+      { folder: "PROJECT IMAGES" }
     );
     newProjectData.projectBanner = {
       public_id: cloudinaryResponse.public_id,
@@ -141,15 +144,12 @@ export const getAllProjects = catchAsyncError(async (req, res, next) => {
 
 export const getSingleProject = catchAsyncError(async (req, res, next) => {
   const { id } = req.params;
-  try {
-    const project = await Project.findById(id);
-    res.status(200).json({
-      success: true,
-      project,
-    });
-  } catch (error) {
-    res.status(400).json({
-      error,
-    });
+  const project = await Project.findById(id);
+  if (!project) {
+    return next(new ErrorHandler("Project not found", 404));
   }
+  res.status(200).json({
+    success: true,
+    project,
+  });
 });

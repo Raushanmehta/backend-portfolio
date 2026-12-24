@@ -2,12 +2,14 @@ import { catchAsyncError } from "../middlewares/catchAsyncError.js";
 import ErrorHandler from "../middlewares/error.js";
 import { v2 as cloudinary } from "cloudinary";
 import { Skill } from "../models/skillSchema.js";
+import { assertValidUpload, UPLOAD_TYPES } from "../utils/validateUpload.js";
 
 export const addNewSkill = catchAsyncError(async (req, res, next) => {
-  if (!req.files || Object.keys(req.files).length === 0) {
+  if (!req.files || !req.files.svg) {
     return next(new ErrorHandler("Skill Svg Required!", 400));
   }
   const { svg } = req.files;
+  assertValidUpload(svg, UPLOAD_TYPES.ICON, "skill icon");
   const { title, proficiency } = req.body;
   if (!title || !proficiency) {
     return next(new ErrorHandler("Please Full fill Form!", 400));
@@ -18,10 +20,7 @@ export const addNewSkill = catchAsyncError(async (req, res, next) => {
     { folder: "PORTFOLIO_SKILLS_SVGS" }
   );
   if (!cloudinaryResponse || cloudinaryResponse.error) {
-    console.error(
-      "Cloudinary Error:",
-      cloudinaryResponse.error || "Unknown Cloudinary Error"
-    );
+    return next(new ErrorHandler("Failed to upload skill icon to Cloudinary", 500));
   }
 
   const skill = await Skill.create({
@@ -68,6 +67,7 @@ export const updateSkill = catchAsyncError(async (req, res, next) => {
   // Handle SVG update if a new file is uploaded
   if (req.files && req.files.svg) {
     const { svg } = req.files;
+    assertValidUpload(svg, UPLOAD_TYPES.ICON, "skill icon");
     
     // Delete old SVG from Cloudinary
     await cloudinary.uploader.destroy(skill.svg.public_id);
