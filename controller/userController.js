@@ -231,7 +231,10 @@ export const forgetPassword = catchAsyncError(async (req, res, next) => {
   }
   const resetToken = user.getResetPasswordToken();
   await user.save({ validateBeforeSave: false });
-  const resetBaseUrl = process.env.DASHBOARD_URL || process.env.PORTFOLIO_URL;
+  const resetBaseUrl = (process.env.PORTFOLIO_URL || "")
+    .split(",")[0]
+    .trim()
+    .replace(/\/+$/, "");
   const resetPasswordUrl = `${resetBaseUrl}/password/reset/${resetToken}`;
   const message = `Your Reset Password Token is:-\n\n ${resetPasswordUrl}\n\n If you've not request for this please ignore it.`;
 
@@ -248,7 +251,7 @@ export const forgetPassword = catchAsyncError(async (req, res, next) => {
   } catch (error) {
     user.resetPasswordExpire = undefined;
     user.resetPasswordToken = undefined;
-    await user.save();
+    await user.save({ validateBeforeSave: false });
     return next(new ErrorHandler(error.message, 500));
   }
 });
@@ -277,7 +280,7 @@ export const resetPassword = catchAsyncError(async (req, res, next) => {
       );
     }
   if (req.body.password !== req.body.confirmPassword) {
-    return next(new ErrorHandler("Password & Confirm Password Do not Match."));
+    return next(new ErrorHandler("Password & Confirm Password Do not Match.", 400));
   }
   user.password = req.body.password;
   user.resetPasswordExpire = undefined;

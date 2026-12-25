@@ -87,7 +87,10 @@ app.use("/api/v1/user/password/reset", authLimiter);
 app.use("/api/v1/user/update/password", authLimiter);
 app.use("/api/v1/message", messageLimiter);
 
-const allowedOrigins = [process.env.PORTFOLIO_URL, process.env.DASHBOARD_URL].filter(Boolean);
+const allowedOrigins = (process.env.PORTFOLIO_URL || "")
+  .split(",")
+  .map((origin) => origin.trim())
+  .filter(Boolean);
 app.use(
   cors({
     origin: allowedOrigins,
