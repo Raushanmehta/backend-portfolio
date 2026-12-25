@@ -1,5 +1,5 @@
+import "dotenv/config";
 import express from "express";
-import dotenv from "dotenv";
 import cors from "cors";
 import cookieParser from "cookie-parser";
 import fileUpload from "express-fileupload";
@@ -20,17 +20,33 @@ import projectRouter from "./router/projectRouter.js";
 import articleRouter from "./router/articleRouter.js";
 import { v2 as cloudinary } from "cloudinary";
 
-
-
 const app = express();
-dotenv.config({ path: ".env" });
 
-// Cloudinary
-cloudinary.config({
-  cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
-  api_key: process.env.CLOUDINARY_API_KEY,
-  api_secret: process.env.CLOUDINARY_API_SECRET,
-});
+// Cloudinary config (supports CLOUDINARY_URL or separate keys; trimmed to avoid whitespace bugs)
+const cloudName = process.env.CLOUDINARY_CLOUD_NAME?.trim();
+const cloudApiKey = process.env.CLOUDINARY_API_KEY?.trim();
+const cloudApiSecret = process.env.CLOUDINARY_API_SECRET?.trim();
+const hasCloudinaryUrl = Boolean(process.env.CLOUDINARY_URL?.trim());
+
+if (!hasCloudinaryUrl) {
+  const missingCloudinaryVars = [
+    !cloudName && "CLOUDINARY_CLOUD_NAME",
+    !cloudApiKey && "CLOUDINARY_API_KEY",
+    !cloudApiSecret && "CLOUDINARY_API_SECRET",
+  ].filter(Boolean);
+
+  if (missingCloudinaryVars.length > 0) {
+    console.warn(
+      `Missing Cloudinary env var(s): ${missingCloudinaryVars.join(", ")}`
+    );
+  } else {
+    cloudinary.config({
+      cloud_name: cloudName,
+      api_key: cloudApiKey,
+      api_secret: cloudApiSecret,
+    });
+  }
+}
 
 // Trust reverse proxy (Render/Vercel) so rate limiting uses real client IPs
 app.set("trust proxy", 1);
