@@ -18,6 +18,7 @@ import applicationRouter from "./router/softwareApplicationRouter.js";
 import skillRouter from "./router/skillRouter.js";
 import projectRouter from "./router/projectRouter.js";
 import articleRouter from "./router/articleRouter.js";
+import visitRouter from "./router/visitRouter.js";
 import { v2 as cloudinary } from "cloudinary";
 
 const app = express();
@@ -51,6 +52,27 @@ if (!hasCloudinaryUrl) {
 // Trust reverse proxy (Render/Vercel) so rate limiting uses real client IPs
 app.set("trust proxy", 1);
 
+// CORS MUST run before rate limiters and routes so preflight OPTIONS and 429/error responses include CORS headers
+const allowedOrigins = (process.env.PORTFOLIO_URL || "")
+  .split(",")
+  .map((origin) => origin.trim().replace(/\/+$/, ""))
+  .filter(Boolean);
+
+const corsOptions = {
+  origin: (origin, callback) => {
+    // Allow non-browser requests (no Origin header) and explicitly allowed origins
+    if (!origin || allowedOrigins.includes(origin.replace(/\/+$/, ""))) {
+      return callback(null, true);
+    }
+    return callback(null, false);
+  },
+  methods: ["GET", "POST", "DELETE", "PUT", "PATCH", "OPTIONS"],
+  credentials: true,
+};
+
+app.use(cors(corsOptions));
+app.options("*", cors(corsOptions));
+
 // Security & Optimization Middlewares
 app.use(helmet()); // Sets various HTTP headers for security
 app.use(mongoSanitize()); // Prevent NoSQL injection
@@ -80,24 +102,24 @@ const messageLimiter = rateLimit({
   },
 });
 
+const visitLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 20,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    success: false,
+    message: "Too many visit requests from this IP, please try again later",
+  },
+});
+
 app.use("/api/v1/user/login", authLimiter);
 app.use("/api/v1/user/register", authLimiter);
 app.use("/api/v1/user/password/forgot", authLimiter);
 app.use("/api/v1/user/password/reset", authLimiter);
 app.use("/api/v1/user/update/password", authLimiter);
 app.use("/api/v1/message", messageLimiter);
-
-const allowedOrigins = (process.env.PORTFOLIO_URL || "")
-  .split(",")
-  .map((origin) => origin.trim())
-  .filter(Boolean);
-app.use(
-  cors({
-    origin: allowedOrigins,
-    methods: ["GET", "POST", "DELETE", "PUT", "PATCH"],
-    credentials: true,
-  })
-);
+app.use("/api/v1/visits/accept", visitLimiter);
 
 app.use(cookieParser());
 app.use(express.json({ limit: "100kb" }));
@@ -119,6 +141,7 @@ app.use("/api/v1/softwareapplication", applicationRouter);
 app.use("/api/v1/skill", skillRouter);
 app.use("/api/v1/project", projectRouter);
 app.use("/api/v1/articles", articleRouter);
+app.use("/api/v1/visits", visitRouter);
 
 dbConnection();
 app.use(errorMiddleware);
