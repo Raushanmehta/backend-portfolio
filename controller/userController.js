@@ -75,17 +75,17 @@ export const register = catchAsyncError(async (req, res, next) => {
 export const login = catchAsyncError(async (req, res, next) => {
   const { email, password } = req.body;
   if (!email || !password) {
-    return next(new ErrorHandler("Email And Password Are Required!"));
+    return next(new ErrorHandler("Email And Password Are Required!", 400));
   }
 
   const user = await User.findOne({ email }).select("+password");
   if (!user) {
-    return next(new ErrorHandler("Invalid Email Or Password!"));
+    return next(new ErrorHandler("Invalid Email Or Password!", 401));
   }
 
   const isPasswordMatched = await user.comparePassword(password);
   if (!isPasswordMatched) {
-    return next(new ErrorHandler("Invalid Email Or Password!"));
+    return next(new ErrorHandler("Invalid Email Or Password!", 401));
   }
 
   generateToken(user, "Logged In", 200, res);
@@ -212,10 +212,23 @@ export const updatePassword = catchAsyncError(async (req, res, next) => {
 
 //GET  USER PORTFOLIO (only safe public fields — never leak reset tokens or private fields)
 export const getUserForPortfolio = catchAsyncError(async (req, res, next) => {
-  const id = process.env.PORTFOLIO_USER_ID || "68c0972d6d46cfa8b3d8ee34";
-  const user = await User.findById(id).select(
-    "fullName aboutMe avatar resume portfolioURL githubURL leetcodeURL linkedInURL facebookURL instagramURL"
-  );
+  const publicFields =
+    "fullName aboutMe avatar resume portfolioURL githubURL leetcodeURL linkedInURL facebookURL instagramURL";
+  const id = process.env.PORTFOLIO_USER_ID?.trim();
+
+  let user = id ? await User.findById(id).select(publicFields) : null;
+  if (!user) {
+    user = await User.findById("68c0972d6d46cfa8b3d8ee34").select(publicFields);
+  }
+  if (!user) {
+    // Fallback if DB user document was recreated with a new _id
+    user = await User.findOne().select(publicFields);
+  }
+
+  if (!user) {
+    return next(new ErrorHandler("Portfolio user not found!", 404));
+  }
+
   res.status(200).json({
     success: true,
     user,

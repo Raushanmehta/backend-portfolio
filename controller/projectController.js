@@ -4,6 +4,32 @@ import { v2 as cloudinary } from "cloudinary";
 import { Project } from "../models/projectSchema.js";
 import { assertValidUpload, UPLOAD_TYPES } from "../utils/validateUpload.js";
 
+const isValidHttpUrl = (value) => {
+  try {
+    const parsed = new URL(String(value).trim());
+    return (
+      (parsed.protocol === "http:" || parsed.protocol === "https:") &&
+      parsed.hostname.includes(".")
+    );
+  } catch {
+    return false;
+  }
+};
+
+const isValidGithubUrl = (value) => {
+  try {
+    const parsed = new URL(String(value).trim());
+    const host = parsed.hostname.toLowerCase();
+    return (
+      (parsed.protocol === "http:" || parsed.protocol === "https:") &&
+      (host === "github.com" || host === "www.github.com") &&
+      parsed.pathname.length > 1
+    );
+  } catch {
+    return false;
+  }
+};
+
 export const addNewProject = catchAsyncError(async (req, res, next) => {
   if (!req.files || !req.files.projectBanner) {
     return next(new ErrorHandler("Project Banner Image Required!", 400));
@@ -34,6 +60,25 @@ export const addNewProject = catchAsyncError(async (req, res, next) => {
     !deployed
   ) {
     return next(new ErrorHandler("Please Provide All Details!", 400));
+  }
+  if (Number.isNaN(Date.parse(date))) {
+    return next(new ErrorHandler("Please provide a valid project date!", 400));
+  }
+  if (!isValidGithubUrl(gitRepoLink)) {
+    return next(
+      new ErrorHandler(
+        "Please provide a valid GitHub repository URL (https://github.com/...)",
+        400
+      )
+    );
+  }
+  if (!isValidHttpUrl(projectLink)) {
+    return next(
+      new ErrorHandler(
+        "Please provide a valid Live Project URL (https://... or http://...)",
+        400
+      )
+    );
   }
   const cloudinaryResponse = await cloudinary.uploader.upload(
     projectBanner.tempFilePath,
@@ -74,6 +119,31 @@ export const addNewProject = catchAsyncError(async (req, res, next) => {
 });
 
 export const updateProject = catchAsyncError(async (req, res, next) => {
+  if (req.body.date !== undefined && Number.isNaN(Date.parse(req.body.date))) {
+    return next(new ErrorHandler("Please provide a valid project date!", 400));
+  }
+  if (
+    req.body.gitRepoLink !== undefined &&
+    !isValidGithubUrl(req.body.gitRepoLink)
+  ) {
+    return next(
+      new ErrorHandler(
+        "Please provide a valid GitHub repository URL (https://github.com/...)",
+        400
+      )
+    );
+  }
+  if (
+    req.body.projectLink !== undefined &&
+    !isValidHttpUrl(req.body.projectLink)
+  ) {
+    return next(
+      new ErrorHandler(
+        "Please provide a valid Live Project URL (https://... or http://...)",
+        400
+      )
+    );
+  }
   const newProjectData = {
     title: req.body.title,
     date: req.body.date,
